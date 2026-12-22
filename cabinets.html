@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://telegram.org 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; connect-src 'none'">
+<title>Кабинеты Avito</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box}body{max-width:500px;margin:auto;padding:24px;font:16px/1.45 -apple-system,BlinkMacSystemFont,Arial,sans-serif;background:var(--tg-theme-bg-color,#f7fafb);color:var(--tg-theme-text-color,#17323b)}
+h1{font-size:27px;margin:12px 0}p{font-size:14px;color:var(--tg-theme-hint-color,#536675)}label{display:block;font-weight:600;margin:18px 0}
+input{display:block;width:100%;padding:14px;margin-top:6px;font:inherit;color:inherit;background:transparent;border:1px solid #81959d70;border-radius:12px}
+button{width:100%;border:0;border-radius:14px;background:#007a67;color:white;padding:15px;font:inherit;font-weight:600}button:disabled{opacity:.5}
+[hidden]{display:none!important}#msg{color:var(--tg-theme-destructive-text-color,#a72727)}
+</style></head><body>
+<h1 id="title">Кабинет Avito</h1><p>Доступ только владельцу. Данные шифруются на устройстве и проверяются на Mac mini. Объявления не изменяются.</p>
+<form id="form" autocomplete="off">
+<label id="nameRow">Название кабинета<input id="name" maxlength="60" placeholder="Например, Фианит Урал" autocomplete="off"></label>
+<div id="keys"><label>Client ID<input id="client_id" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="120"></label>
+<label>Client Secret<input id="client_secret" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="120"></label></div>
+<p id="msg" role="status"></p><button id="save" disabled>Проверить и сохранить</button></form>
+<script>
+const tg=window.Telegram?.WebApp, el=id=>document.getElementById(id), p=new URLSearchParams(location.search);
+const mode=p.get('mode'), nonce=p.get('session'), pub=p.get('key');
+const fields=mode==='rename'?['name']:mode==='keys'?['client_id','client_secret']:['name','client_id','client_secret'];
+el('title').textContent=mode==='rename'?'Название кабинета':mode==='keys'?'Обновление ключей':'Новый кабинет';
+el('nameRow').hidden=!fields.includes('name');el('keys').hidden=!fields.includes('client_id');
+el('name').value=p.get('name')||'';
+if(tg && tg.platform!=='unknown' && crypto.subtle && nonce && pub && ['add','rename','keys'].includes(mode)){
+ tg.ready();tg.expand();el('save').disabled=false;
+}else el('msg').textContent='Откройте форму кнопкой в личном чате бота.';
+el('form').addEventListener('submit',async e=>{
+ e.preventDefault();el('save').disabled=true;el('msg').textContent='';
+ try{
+  const key=await crypto.subtle.importKey('spki',Uint8Array.from(atob(pub.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),{name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']);
+  const values={};
+  for(const f of fields){
+   const value=el(f).value.trim(), bytes=new TextEncoder().encode(value);
+   if(!value || bytes.length>190)throw Error('Заполните все поля. Слишком длинное значение.');
+   const encrypted=await crypto.subtle.encrypt({name:'RSA-OAEP'},key,bytes);
+   values[f]=btoa(String.fromCharCode(...new Uint8Array(encrypted)));
+  }
+  for(const f of fields)el(f).value='';
+  tg.sendData(JSON.stringify({kind:'cabinet1',session:nonce,fields:values}));
+ }catch(e){el('msg').textContent='Не удалось отправить. Проверьте поля или откройте форму заново.';el('save').disabled=false}
+});
+</script></body></html>
